@@ -1,0 +1,49 @@
+// HPC Assignment 4 - CUDA Vector Addition
+// Run on Google Colab with GPU runtime
+// %%cu magic command at top of cell
+
+#include <iostream>
+using namespace std;
+
+// KERNEL - runs on GPU. __global__ = device function called from host
+__global__ void add(int* A, int* B, int* C, int size) {
+    int tid = blockIdx.x * blockDim.x + threadIdx.x; // unique thread ID
+    if(tid < size) C[tid] = A[tid] + B[tid];         // each thread does 1 addition
+}
+
+void initialize(int* v, int size) { for(int i=0;i<size;i++) v[i]=rand()%10; }
+void print(int* v, int size) { for(int i=0;i<size;i++) cout<<v[i]<<" "; cout<<endl; }
+
+int main() {
+    int N = 4;
+    int *A, *B, *C;               // Host (CPU) pointers
+    int *X, *Y, *Z;               // Device (GPU) pointers
+    size_t bytes = N * sizeof(int);
+
+    // STEP 1: Create data on CPU
+    A = new int[N]; B = new int[N]; C = new int[N];
+    initialize(A, N); initialize(B, N);
+    cout << "Vector A: "; print(A, N);
+    cout << "Vector B: "; print(B, N);
+
+    // STEP 2: Allocate memory on GPU
+    cudaMalloc(&X, bytes); cudaMalloc(&Y, bytes); cudaMalloc(&Z, bytes);
+
+    // STEP 3: Copy CPU -> GPU
+    cudaMemcpy(X, A, bytes, cudaMemcpyHostToDevice);
+    cudaMemcpy(Y, B, bytes, cudaMemcpyHostToDevice);
+
+    // STEP 4: Launch kernel
+    int threadsPerBlock = 256;
+    int blocksPerGrid = (N + threadsPerBlock - 1) / threadsPerBlock;
+    add<<<blocksPerGrid, threadsPerBlock>>>(X, Y, Z, N);
+
+    // STEP 5: Copy GPU -> CPU
+    cudaMemcpy(C, Z, bytes, cudaMemcpyDeviceToHost);
+    cout << "Addition: "; print(C, N);
+
+    // Cleanup
+    delete[] A; delete[] B; delete[] C;
+    cudaFree(X); cudaFree(Y); cudaFree(Z);
+    return 0;
+}

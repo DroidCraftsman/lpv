@@ -1,0 +1,64 @@
+# DL Assignment 4 - RNN/LSTM for Stock Price Prediction
+# Predict Google (GOOGL) stock closing price using past 60 days
+
+import numpy as np
+import pandas as pd
+import matplotlib.pyplot as plt
+from sklearn.preprocessing import MinMaxScaler
+from keras.models import Sequential
+from keras.layers import LSTM, Dense, Dropout
+
+# STEP 1: Load data
+df = pd.read_csv('GOOGL.csv')
+df = df[['Date', 'Close']]
+df['Date'] = pd.to_datetime(df['Date'])
+df = df.sort_values('Date')  # oldest to newest
+
+# STEP 2: Scale to 0-1 range (LSTM works best with 0-1)
+scaler = MinMaxScaler(feature_range=(0, 1))
+scaled = scaler.fit_transform(df[['Close']])
+
+# STEP 3: Create sequences (KEY step - unique to RNN)
+# For each day, use past 60 days to predict next day
+X, y = [], []
+time_steps = 60
+for i in range(time_steps, len(scaled)):
+    X.append(scaled[i-time_steps:i, 0])  # 60 days input
+    y.append(scaled[i, 0])               # next day target
+X, y = np.array(X), np.array(y)
+X = X.reshape((X.shape[0], X.shape[1], 1))  # 3D shape for LSTM: (samples, timesteps, features)
+
+# STEP 4: Train/test split
+split = int(len(X) * 0.8)
+X_train, X_test = X[:split], X[split:]
+y_train, y_test = y[:split], y[split:]
+
+# STEP 5: Build LSTM model
+model = Sequential()
+model.add(LSTM(50, return_sequences=True, input_shape=(time_steps, 1)))
+model.add(Dropout(0.2))   # prevent overfitting
+model.add(LSTM(50, return_sequences=False))
+model.add(Dropout(0.2))
+model.add(Dense(1))       # predict one price, no activation = regression
+
+# STEP 6: Compile and train
+model.compile(optimizer='adam', loss='mean_squared_error')
+model.fit(X_train, y_train, epochs=10, batch_size=32)
+
+# STEP 7: Predict and plot
+predictions = model.predict(X_test)
+predictions = scaler.inverse_transform(predictions)  # scale back to real $ values
+plt.plot(scaler.inverse_transform(y_test.reshape(-1,1)), label='Actual')
+plt.plot(predictions, label='Predicted')
+plt.legend()
+plt.show()
+
+# KEY POINTS FOR VIVA:
+# - RNN/LSTM: for sequential/time-series data where order matters
+# - MinMaxScaler: LSTM uses sigmoid/tanh internally, works best with 0-1
+# - time_steps=60: look at last 60 days to predict next day
+# - return_sequences=True: pass full sequence to next LSTM layer
+# - return_sequences=False: pass only final output (last LSTM)
+# - Dropout: randomly turns off 20% neurons, prevents overfitting
+# - inverse_transform: convert scaled predictions back to real $ values
+# - LSTM vs RNN: LSTM solves vanishing gradient, remembers longer sequences
